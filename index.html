@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Void Stalker</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+
+        body,
+        html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #050505;
+            overflow: hidden;
+            font-family: 'Orbitron', sans-serif;
+            user-select: none;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* CRT Scanline Effect */
+        .scanlines {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(to bottom,
+                    rgba(255, 255, 255, 0),
+                    rgba(255, 255, 255, 0) 50%,
+                    rgba(0, 0, 0, 0.1) 50%,
+                    rgba(0, 0, 0, 0.1));
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* Vignette Effect */
+        .vignette {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.8) 100%);
+            pointer-events: none;
+            z-index: 11;
+        }
+
+        /* UI Layer */
+        #uiLayer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        .hud-top {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 30px;
+            box-sizing: border-box;
+            color: #00ffff;
+            font-size: 20px;
+            text-shadow: 0 0 5px rgba(0, 255, 255, 0.5);
+        }
+
+        .hud-bottom {
+            position: absolute;
+            bottom: 30px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 16px;
+            transition: opacity 1s;
+        }
+
+        #dashBarContainer {
+            border: 1px solid #00ffff;
+            width: 120px;
+            height: 15px;
+            background: rgba(0, 0, 0, 0.5);
+            display: inline-block;
+            vertical-align: middle;
+            margin-left: 10px;
+            position: relative;
+        }
+
+        #dashBarFill {
+            height: 100%;
+            background: #00ffff;
+            width: 100%;
+            box-shadow: 0 0 10px #00ffff;
+            transition: width 0.1s linear;
+        }
+
+        #dashText {
+            font-size: 14px;
+            position: absolute;
+            width: 100%;
+            text-align: center;
+            top: -2px;
+            color: #000;
+            font-weight: bold;
+        }
+
+        /* Full Screen Menus */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(5px);
+            z-index: 50;
+            color: white;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        .overlay.active {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .title {
+            font-size: 72px;
+            color: #00ffff;
+            text-shadow: 0 0 20px rgba(0, 255, 255, 0.8), 2px 2px 0px #ff00ff;
+            margin-bottom: 30px;
+            letter-spacing: 4px;
+            text-align: center;
+        }
+
+        .title.voided {
+            color: #ff3333;
+            text-shadow: 0 0 30px rgba(255, 51, 51, 0.8);
+        }
+
+        .instructions {
+            background: rgba(0, 255, 255, 0.05);
+            border: 1px solid rgba(0, 255, 255, 0.2);
+            padding: 20px 40px;
+            margin-bottom: 40px;
+            text-align: left;
+        }
+
+        .instructions p {
+            margin: 10px 0;
+            font-size: 20px;
+            color: #cccccc;
+        }
+
+        .highlight {
+            color: #00ffff;
+            font-weight: bold;
+        }
+
+        .danger {
+            color: #ff3333;
+            font-weight: bold;
+        }
+
+        .gold {
+            color: #ffd700;
+            font-weight: bold;
+        }
+
+        .press-start {
+            font-size: 24px;
+            color: #fff;
+            animation: blink 1s infinite;
+            margin-top: 20px;
+        }
+
+        @keyframes blink {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.5;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+
+    <div id="uiLayer">
+        <div class="hud-top">
+            <div id="scoreArea">LEVEL: <span id="levelVal">1</span> | SCORE: <span id="scoreVal">0</span></div>
+            <div id="dashArea">
+                DASH:
+                <div id="dashBarContainer">
+                    <div id="dashBarFill"></div>
+                    <div id="dashText">READY</div>
+                </div>
+            </div>
+        </div>
+        <div class="hud-bottom" id="hintArea">
+            Find the Portal. Avoid the Stalker.
+        </div>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="startMenu" class="overlay active">
+        <h1 class="title">THE VOID STALKER</h1>
+        <div class="instructions">
+            <p><span class="highlight">WASD / ARROWS</span> to Move & Paint the Void</p>
+            <p><span class="highlight">SPACE</span> to Dash (2s Cooldown)</p>
+            <p>REACH THE <span class="gold">GOLDEN PORTAL</span></p>
+            <p>AVOID THE <span class="danger">RED STALKER</span></p>
+        </div>
+        <div class="press-start">Press ENTER to Begin</div>
+    </div>
+
+    <!-- Pause Menu -->
+    <div id="pauseMenu" class="overlay">
+        <h1 class="title">SYSTEM PAUSED</h1>
+        <p>Press ESC to Resume</p>
+    </div>
+
+    <!-- Game Over Menu -->
+    <div id="gameOverMenu" class="overlay">
+        <h1 class="title voided">VOIDED</h1>
+        <h2 style="color: #fff; margin-bottom: 40px;">FINAL SCORE: <span id="finalScoreVal">0</span></h2>
+        <div class="press-start">Press R to Restart</div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        /**
+         * THE VOID STALKER - Engine & Logic
+         * Updated with specific UI requirements.
+         */
+
+        // --- Constants ---
+        const CELL_SIZE = 60;
+        const COLORS = {
+            bg: '#050505',
+            wall: '#1a1a1a',
+            player: '#00ffff',
+            stalker: '#ff3333',
+            stalkerGlow: 'rgba(255, 51, 51, 0.8)',
+            portal: '#ffd700',
+            portalGlow: 'rgba(255, 215, 0, 0.6)',
+            trail: 'rgba(0, 255, 255, 0.2)'
+        };
+
+        // --- Utils ---
+        class Vec2 {
+            constructor(x, y) { this.x = x; this.y = y; }
+            add(v) { this.x += v.x; this.y += v.y; return this; }
+            sub(v) { this.x -= v.x; this.y -= v.y; return this; }
+            mult(s) { this.x *= s; this.y *= s; return this; }
+            dist(v) { return Math.hypot(this.x - v.x, this.y - v.y); }
+            copy() { return new Vec2(this.x, this.y); }
+            set(x, y) { this.x = x; this.y = y; }
+        }
+
+        function lerp(start, end, t) { return start * (1 - t) + end * t; }
+
+        // --- Particle System ---
+        class Particle {
+            constructor() {
+                this.active = false;
+                this.pos = new Vec2(0, 0);
+                this.vel = new Vec2(0, 0);
+                this.life = 0;
+                this.maxLife = 0;
+                this.color = '#fff';
+                this.size = 2;
+            }
+
+            spawn(x, y, color, speed, size, life) {
+                this.active = true;
+                this.pos.set(x, y);
+                const angle = Math.random() * Math.PI * 2;
+                this.vel.set(Math.cos(angle) * speed, Math.sin(angle) * speed);
+                this.color = color;
+                this.size = size;
+                this.life = life;
+                this.maxLife = life;
+            }
+
+            update(dt) {
+                if (!this.active) return;
+                this.pos.add(new Vec2(this.vel.x * dt * 60, this.vel.y * dt * 60));
+                this.life -= dt;
+                this.vel.mult(0.95);
+                if (this.life <= 0) this.active = false;
+            }
+
+            draw(ctx) {
+                if (!this.active) return;
+                ctx.globalAlpha = this.life / this.maxLife;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.pos.x, this.pos.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        class ParticleSystem {
+            constructor(capacity = 200) {
+                this.pool = [];
+                for (let i = 0; i < capacity; i++) this.pool.push(new Particle());
+            }
+
+            burst(x, y, count, color) {
+                let spawned = 0;
+                for (let p of this.pool) {
+                    if (!p.active) {
+                        p.spawn(x, y, color, Math.random() * 3 + 1, Math.random() * 3 + 1, Math.random() * 1 + 0.5);
+                        spawned++;
+                        if (spawned >= count) break;
+                    }
+                }
+            }
+
+            update(dt) { this.pool.forEach(p => p.update(dt)); }
+            draw(ctx) { this.pool.forEach(p => p.draw(ctx)); }
+        }
+
+        // --- Maze ---
+        class Maze {
+            constructor(width, height) {
+                this.w = width;
+                this.h = height;
+                this.grid = [];
+                this.start = new Vec2(1, 1);
+                this.end = new Vec2(1, 1);
+                this.generate();
+            }
+
+            generate() {
+                let valid = false;
+                let attempts = 0;
+
+                while (!valid && attempts < 10) {
+                    this.grid = [];
+                    for (let y = 0; y < this.h; y++) {
+                        let row = [];
+                        for (let x = 0; x < this.w; x++) { row.push(1); }
+                        this.grid.push(row);
+                    }
+
+                    let stack = [];
+                    let current = { x: 1, y: 1 };
+                    this.grid[1][1] = 0;
+                    stack.push(current);
+
+                    let maxDist = 0;
+                    let furthestCell = { x: 1, y: 1 };
+
+                    while (stack.length > 0) {
+                        current = stack[stack.length - 1];
+                        let neighbors = [];
+                        [[0, -2], [2, 0], [0, 2], [-2, 0]].forEach(([dx, dy]) => {
+                            let nx = current.x + dx, ny = current.y + dy;
+                            if (nx > 0 && nx < this.w - 1 && ny > 0 && ny < this.h - 1 && this.grid[ny][nx] === 1) {
+                                neighbors.push({ x: nx, y: ny, dx: dx / 2, dy: dy / 2 });
+                            }
+                        });
+
+                        if (neighbors.length > 0) {
+                            let next = neighbors[Math.floor(Math.random() * neighbors.length)];
+                            this.grid[current.y + next.dy][current.x + next.dx] = 0;
+                            this.grid[next.y][next.x] = 0;
+                            stack.push({ x: next.x, y: next.y });
+
+                            let d = Math.abs(next.x - 1) + Math.abs(next.y - 1);
+                            if (d > maxDist) {
+                                maxDist = d;
+                                furthestCell = { x: next.x, y: next.y };
+                            }
+                        } else {
+                            stack.pop();
+                        }
+                    }
+
+                    if (maxDist >= 15 * 2 || (this.w < 20 && maxDist > 5)) {
+                        this.start = new Vec2(1, 1);
+                        this.end = new Vec2(furthestCell.x, furthestCell.y);
+                        valid = true;
+                    }
+                    attempts++;
+                }
+            }
+
+            getCollidingWalls(aabb) {
+                let walls = [];
+                let minX = Math.floor(aabb.x / CELL_SIZE);
+                let maxX = Math.floor((aabb.x + aabb.w) / CELL_SIZE);
+                let minY = Math.floor(aabb.y / CELL_SIZE);
+                let maxY = Math.floor((aabb.y + aabb.h) / CELL_SIZE);
+
+                for (let y = minY; y <= maxY; y++) {
+                    for (let x = minX; x <= maxX; x++) {
+                        if (y >= 0 && y < this.h && x >= 0 && x < this.w) {
+                            if (this.grid[y][x] === 1) {
+                                walls.push({ x: x * CELL_SIZE, y: y * CELL_SIZE, w: CELL_SIZE, h: CELL_SIZE });
+                            }
+                        }
+                    }
+                }
+                return walls;
+            }
+
+            hasLineOfSight(p1, p2) {
+                let steps = Math.ceil(p1.dist(p2) / (CELL_SIZE / 2));
+                for (let i = 0; i <= steps; i++) {
+                    let t = i / steps;
+                    let x = lerp(p1.x, p2.x, t);
+                    let y = lerp(p1.y, p2.y, t);
+                    let gx = Math.floor(x / CELL_SIZE);
+                    let gy = Math.floor(y / CELL_SIZE);
+                    if (this.grid[gy] && this.grid[gy][gx] === 1) return false;
+                }
+                return true;
+            }
+
+            drawViewport(ctx, camera, viewW, viewH) {
+                let startCol = Math.floor(camera.x / CELL_SIZE) - 1;
+                let endCol = startCol + (viewW / CELL_SIZE) + 2;
+                let startRow = Math.floor(camera.y / CELL_SIZE) - 1;
+                let endRow = startRow + (viewH / CELL_SIZE) + 2;
+
+                ctx.fillStyle = COLORS.wall;
+                ctx.strokeStyle = '#222';
+                ctx.lineWidth = 1;
+
+                for (let y = startRow; y <= endRow; y++) {
+                    for (let x = startCol; x <= endCol; x++) {
+                        if (y >= 0 && y < this.h && x >= 0 && x < this.w) {
+                            if (this.grid[y][x] === 1) {
+                                ctx.fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                                ctx.strokeRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                            }
+                        }
+                    }
+                }
+
+                // Portal
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = COLORS.portalGlow;
+                ctx.fillStyle = COLORS.portal;
+                let s = CELL_SIZE * (0.6 + Math.sin(Date.now() * 0.005) * 0.1);
+                let off = (CELL_SIZE - s) / 2;
+                ctx.fillRect(this.end.x * CELL_SIZE + off, this.end.y * CELL_SIZE + off, s, s);
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        // --- Entities ---
+        class Entity {
+            constructor(x, y, size, color) {
+                this.pos = new Vec2(x, y);
+                this.vel = new Vec2(0, 0);
+                this.size = size;
+                this.color = color;
+            }
+            getBound() { return { x: this.pos.x, y: this.pos.y, w: this.size, h: this.size }; }
+        }
+
+        class Player extends Entity {
+            constructor(x, y) {
+                super(x, y, 20, COLORS.player);
+                this.baseAccel = 1200;
+                this.friction = 0.85;
+                this.trail = [];
+                this.trailTimer = 0;
+
+                this.dashCooldown = 0;
+                this.dashActiveTime = 0;
+                this.ghosts = [];
+            }
+
+            update(dt, input, maze) {
+                let accel = this.baseAccel;
+
+                // Dash
+                if (this.dashActiveTime > 0) {
+                    this.dashActiveTime -= dt;
+                    accel *= 4;
+                    if (Math.random() < 0.5) this.ghosts.push({ pos: this.pos.copy(), alpha: 0.6 });
+                }
+                if (this.dashCooldown > 0) this.dashCooldown -= dt;
+
+                if (input.keys[' '] && this.dashCooldown <= 0) {
+                    this.dashActiveTime = 0.2;
+                    this.dashCooldown = 2.0;
+                    this.vel.mult(3);
+                    GameInstance.shake(5);
+                    GameInstance.particles.burst(this.pos.x, this.pos.y, 10, '#00ffff');
+                }
+
+                // Input
+                let moveDir = new Vec2(0, 0);
+                if (input.keys['ArrowUp'] || input.keys['w']) moveDir.y = -1;
+                if (input.keys['ArrowDown'] || input.keys['s']) moveDir.y = 1;
+                if (input.keys['ArrowLeft'] || input.keys['a']) moveDir.x = -1;
+                if (input.keys['ArrowRight'] || input.keys['d']) moveDir.x = 1;
+
+                if (moveDir.x !== 0 || moveDir.y !== 0) {
+                    this.vel.x += moveDir.x * accel * dt;
+                    this.vel.y += moveDir.y * accel * dt;
+                }
+
+                this.vel.mult(this.dashActiveTime > 0 ? 0.95 : this.friction);
+
+                // Movement with Wall Sliding
+                this.pos.x += this.vel.x * dt;
+                let wallsX = maze.getCollidingWalls(this.getBound());
+                if (wallsX.length > 0) this.handleCollision(wallsX, true, false);
+
+                this.pos.y += this.vel.y * dt;
+                let wallsY = maze.getCollidingWalls(this.getBound());
+                if (wallsY.length > 0) this.handleCollision(wallsY, false, true);
+
+                // Trail
+                this.trailTimer += dt;
+                if (this.trailTimer > 0.1) {
+                    this.trail.push({ x: this.pos.x, y: this.pos.y });
+                    this.trailTimer = 0;
+                }
+
+                // Ghosts
+                for (let i = 0; i < this.ghosts.length; i++) this.ghosts[i].alpha -= dt * 2;
+                this.ghosts = this.ghosts.filter(g => g.alpha > 0);
+            }
+
+            handleCollision(walls, checkX, checkY) {
+                for (let w of walls) {
+                    let dx = (this.pos.x + this.size / 2) - (w.x + w.w / 2);
+                    let dy = (this.pos.y + this.size / 2) - (w.y + w.h / 2);
+                    let width = (this.size + w.w) / 2;
+                    let height = (this.size + w.h) / 2;
+
+                    if (Math.abs(dx) <= width && Math.abs(dy) <= height) {
+                        let crossWidth = width * dy;
+                        let crossHeight = height * dx;
+
+                        if (crossWidth > crossHeight) {
+                            if (crossWidth > -crossHeight) { // Bottom
+                                if (checkY) { this.pos.y = w.y + w.h; this.vel.y = 0; }
+                            } else { // Left
+                                if (checkX) { this.pos.x = w.x - this.size; this.vel.x = 0; }
+                            }
+                        } else {
+                            if (crossWidth > -crossHeight) { // Right
+                                if (checkX) { this.pos.x = w.x + w.w; this.vel.x = 0; }
+                            } else { // Top
+                                if (checkY) { this.pos.y = w.y - this.size; this.vel.y = 0; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            draw(ctx) {
+                for (let g of this.ghosts) {
+                    ctx.globalAlpha = g.alpha * 0.4;
+                    ctx.fillStyle = this.color;
+                    ctx.fillRect(g.pos.x, g.pos.y, this.size, this.size);
+                }
+                ctx.globalAlpha = 1;
+
+                ctx.strokeStyle = COLORS.trail;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                if (this.trail.length > 0) ctx.moveTo(this.trail[0].x + this.size / 2, this.trail[0].y + this.size / 2);
+                for (let t of this.trail) ctx.lineTo(t.x + this.size / 2, t.y + this.size / 2);
+                ctx.lineTo(this.pos.x + this.size / 2, this.pos.y + this.size / 2);
+                ctx.stroke();
+
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = 'rgba(0, 255, 255, 0.6)';
+                ctx.fillStyle = this.color;
+                if (GameInstance.playerFlicker) ctx.globalAlpha = 0.5 + Math.random() * 0.5;
+                ctx.fillRect(this.pos.x, this.pos.y, this.size, this.size);
+                ctx.globalAlpha = 1;
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        class Stalker extends Entity {
+            constructor(x, y) {
+                super(x, y, 24, COLORS.stalker);
+                this.baseSpeed = 0;
+                this.boostSpeed = 0;
+                this.active = false;
+                this.spawnTimer = 8;
+                this.targetPoint = null;
+                this.searchDelay = 0;
+            }
+
+            update(dt, player, maze) {
+                if (this.baseSpeed === 0) {
+                    this.baseSpeed = 220;
+                    this.boostSpeed = this.baseSpeed * 1.25;
+                }
+
+                if (!this.active) {
+                    this.spawnTimer -= dt;
+                    if (this.spawnTimer <= 0) {
+                        this.active = true;
+                        this.pos.set(player.trail.length > 0 ? player.trail[0].x : player.pos.x,
+                            player.trail.length > 0 ? player.trail[0].y : player.pos.y);
+                        GameInstance.shake(10);
+                        GameInstance.particles.burst(this.pos.x, this.pos.y, 20, '#ff0000');
+                    }
+                    return;
+                }
+
+                let speed = this.baseSpeed;
+                let dist = this.pos.dist(player.pos);
+
+                if (dist < 150 && maze.hasLineOfSight(this.pos, player.pos)) {
+                    speed = this.boostSpeed;
+                    this.targetPoint = player.pos;
+                } else {
+                    if (this.searchDelay > 0) {
+                        this.searchDelay -= dt;
+                        speed *= 0.5;
+                    }
+
+                    if (player.trail.length > 0) {
+                        let target = player.trail[0];
+                        this.targetPoint = new Vec2(target.x, target.y);
+
+                        if (this.pos.dist(this.targetPoint) < 10) {
+                            player.trail.shift();
+                            if (Math.random() < 0.3) this.searchDelay = 0.1;
+                        }
+                    } else {
+                        this.targetPoint = player.pos;
+                    }
+                }
+
+                if (this.targetPoint) {
+                    let dir = this.targetPoint.copy().sub(this.pos);
+                    let d = dir.dist(new Vec2(0, 0));
+                    if (d > 0) {
+                        dir.mult(1 / d);
+                        this.vel = dir.mult(speed);
+                        this.pos.add(new Vec2(this.vel.x * dt, this.vel.y * dt));
+                    }
+                }
+            }
+
+            draw(ctx) {
+                if (!this.active) return;
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = COLORS.stalkerGlow;
+                ctx.fillStyle = this.color;
+                let pulse = 1 + Math.sin(Date.now() * 0.01) * 0.1;
+                let s = this.size * pulse;
+                let off = (this.size - s) / 2;
+                ctx.fillRect(this.pos.x + off, this.pos.y + off, s, s);
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        // --- Main Game Class ---
+        class Game {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+
+                this.input = { keys: {} };
+                window.addEventListener('keydown', e => this.onKey(e, true));
+                window.addEventListener('keyup', e => this.onKey(e, false));
+
+                this.state = 'MENU';
+                this.particles = new ParticleSystem();
+                this.score = 0;
+                this.level = 1;
+
+                this.uiStart = document.getElementById('startMenu');
+                this.uiPause = document.getElementById('pauseMenu');
+                this.uiOver = document.getElementById('gameOverMenu');
+                this.uiHint = document.getElementById('hintArea');
+
+                this.camera = new Vec2(0, 0);
+                this.shakeMag = 0;
+                this.shakeTime = 0;
+
+                this.lastTime = 0;
+                requestAnimationFrame(t => this.loop(t));
+            }
+
+            resize() {
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+            }
+
+            onKey(e, pressed) {
+                this.input.keys[e.key] = pressed;
+
+                // Prevent default scrolling for game keys
+                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Enter'].includes(e.key)) {
+                    e.preventDefault();
+                }
+
+                if (pressed) {
+                    if (e.key === 'Enter' && this.state === 'MENU') this.startLevel(1);
+                    if (e.key === 'Escape' && (this.state === 'PLAY' || this.state === 'PAUSE')) this.togglePause();
+                    if ((e.key === 'r' || e.key === 'R') && this.state === 'OVER') this.startLevel(1);
+                }
+            }
+
+            startLevel(level) {
+                this.level = level;
+                if (level === 1) this.score = 0;
+
+                // Hide Hint after Level 1
+                if (level > 1) this.uiHint.style.opacity = 0;
+                else this.uiHint.style.opacity = 1;
+
+                let size = 15 + level * 2;
+                if (size > 50) size = 50;
+                this.maze = new Maze(size, size);
+
+                this.player = new Player(this.maze.start.x * CELL_SIZE + 10, this.maze.start.y * CELL_SIZE + 10);
+                this.stalker = new Stalker(-1000, -1000); // Reset
+
+                this.state = 'PLAY';
+
+                // Update UI
+                document.getElementById('levelVal').innerText = this.level;
+                this.uiStart.classList.remove('active');
+                this.uiPause.classList.remove('active');
+                this.uiOver.classList.remove('active');
+
+                this.particles.burst(this.player.pos.x, this.player.pos.y, 30, '#00ffff');
+            }
+
+            togglePause() {
+                if (this.state === 'PLAY') {
+                    this.state = 'PAUSE';
+                    this.uiPause.classList.add('active');
+                } else if (this.state === 'PAUSE') {
+                    this.state = 'PLAY';
+                    this.uiPause.classList.remove('active');
+                    this.lastTime = performance.now();
+                }
+            }
+
+            shake(amount) {
+                this.shakeMag = amount;
+                this.shakeTime = 0.5;
+            }
+
+            gameOver() {
+                this.state = 'OVER';
+                this.uiOver.classList.add('active');
+                document.getElementById('finalScoreVal').innerText = this.score;
+                this.shake(20);
+            }
+
+            update(dt) {
+                if (this.state !== 'PLAY') return;
+
+                this.player.update(dt, this.input, this.maze);
+                this.stalker.update(dt, this.player, this.maze);
+
+                // Capture
+                if (this.stalker.active && this.player.pos.dist(this.stalker.pos) < this.player.size + this.stalker.size - 10) {
+                    this.gameOver();
+                }
+
+                // Portal Interaction
+                let portalPos = new Vec2(
+                    this.maze.end.x * CELL_SIZE + CELL_SIZE / 2,
+                    this.maze.end.y * CELL_SIZE + CELL_SIZE / 2
+                );
+                let playerCenter = new Vec2(
+                    this.player.pos.x + this.player.size / 2,
+                    this.player.pos.y + this.player.size / 2
+                );
+
+                if (playerCenter.dist(portalPos) < CELL_SIZE / 2) {
+                    this.score += 500; // Bonus for level clear
+                    this.startLevel(this.level + 1);
+                }
+
+                this.particles.update(dt);
+
+                // Camera
+                let targetX = this.player.pos.x - this.canvas.width / 2;
+                let targetY = this.player.pos.y - this.canvas.height / 2;
+                this.camera.x += (targetX - this.camera.x) * 0.1;
+                this.camera.y += (targetY - this.camera.y) * 0.1;
+
+                // Shake
+                if (this.shakeTime > 0) {
+                    this.shakeTime -= dt;
+                    if (this.shakeTime < 0) this.shakeMag = 0;
+                    else this.shakeMag *= 0.9;
+                }
+
+                // HUD Updates
+                this.score += Math.floor(dt * 10); // Score via time survival
+                document.getElementById('scoreVal').innerText = this.score;
+
+                // Dash Bar
+                let dashPct = 100;
+                let dashText = 'READY';
+                if (this.player.dashCooldown > 0) {
+                    dashPct = 100 - (this.player.dashCooldown / 2.0 * 100);
+                    dashText = 'COOLDOWN';
+                }
+                document.getElementById('dashBarFill').style.width = `${dashPct}%`;
+                document.getElementById('dashBarFill').style.background = dashPct >= 100 ? '#00ffff' : '#555';
+                document.getElementById('dashText').innerText = dashText;
+
+                // Proximity Effect
+                this.playerFlicker = false;
+                if (this.stalker.active && this.player.pos.dist(this.stalker.pos) < 250) {
+                    this.playerFlicker = true;
+                    if (Math.random() < 0.2) this.shake(2);
+                }
+            }
+
+            draw() {
+                this.ctx.fillStyle = COLORS.bg;
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                let sx = (Math.random() - 0.5) * this.shakeMag;
+                let sy = (Math.random() - 0.5) * this.shakeMag;
+
+                this.ctx.save();
+                this.ctx.translate(-this.camera.x + sx, -this.camera.y + sy);
+
+                if (this.state === 'PLAY' || this.state === 'PAUSE' || this.state === 'OVER') {
+                    this.maze.drawViewport(this.ctx, this.camera, this.canvas.width, this.canvas.height);
+                    this.player.draw(this.ctx);
+                    this.stalker.draw(this.ctx);
+                    this.particles.draw(this.ctx);
+                }
+
+                this.ctx.restore();
+            }
+
+            loop(timestamp) {
+                let dt = (timestamp - this.lastTime) / 1000;
+                this.lastTime = timestamp;
+                if (dt > 0.1) dt = 0.1;
+
+                this.update(dt);
+                this.draw();
+
+                requestAnimationFrame(t => this.loop(t));
+            }
+        }
+
+        window.GameInstance = new Game();
+
+    </script>
+</body>
+
+</html>
